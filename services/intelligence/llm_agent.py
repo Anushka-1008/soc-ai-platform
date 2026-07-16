@@ -1,6 +1,7 @@
 """Rule-based threat explanation for SOC alerts (no external API)."""
 
 from typing import Any
+from config.settings import OLLAMA_URL, MODEL_NAME
 
 # Known alert types -> attack context and default remediation steps
 THREAT_KNOWLEDGE: dict[str, dict[str, Any]] = {
@@ -117,59 +118,35 @@ def _normalize_severity(severity: str | None, default: str) -> str:
 def _format_actions(actions: list[str]) -> str:
     return "\n".join(f"  {i}. {action}" for i, action in enumerate(actions, start=1))
 
+import requests
 
-def explain_alert(alert: dict[str, Any]) -> str:
-    """
-    Convert a SOC alert dictionary into a human-readable threat explanation.
+def explain_alert(alert):
+    prompt = f"""
+You are a cybersecurity SOC analyst.
 
-    Expected alert fields (all optional except a recognizable type or description):
-        - type: str          Alert category (e.g. "brute_force", "malware")
-        - severity: str      critical | high | medium | low | info
-        - source_ip: str     Origin of the suspicious activity
-        - target: str        Affected host, user, or asset
-        - description: str   Raw alert text from the SIEM
-        - count: int         Number of events (e.g. failed login attempts)
+Analyze this alert and explain it clearly:
 
-    Returns:
-        A formatted string with attack explanation, severity, and recommended actions.
+Alert:
+{alert}
+
+Provide:
+- What the attack is
+- Why it is dangerous
+- Severity
+- Recommended actions
 """
-    alert_type = str(alert.get("type", "anomaly")).strip().lower().replace(" ", "_")
-    knowledge = THREAT_KNOWLEDGE.get(alert_type, THREAT_KNOWLEDGE["anomaly"])
 
-    severity = _normalize_severity(
-        alert.get("severity"),
-        knowledge["default_severity"],
+    response = requests.post(
+        OLLAMA_URL,
+        json={
+            "model": MODEL_NAME,
+            "prompt": prompt,
+            "stream": False
+        }
     )
 
-    # Build context lines from alert metadata
-    context_parts: list[str] = []
-    if source_ip := alert.get("source_ip"):
-        context_parts.append(f"Source IP: {source_ip}")
-    if target := alert.get("target"):
-        context_parts.append(f"Target: {target}")
-    if count := alert.get("count"):
-        context_parts.append(f"Event count: {count}")
-    if description := alert.get("description"):
-        context_parts.append(f"Details: {description}")
-
-    context_block = "\n".join(context_parts)
-    attack_explanation = knowledge["attack"]
-    if context_block:
-        attack_explanation = f"{attack_explanation}\n\n{context_block}"
-
-    actions = _format_actions(knowledge["actions"])
-    severity_note = SEVERITY_GUIDANCE.get(severity, "")
-
-    return (
-        f"=== Threat Alert: {alert_type.replace('_', ' ').title()} ===\n\n"
-        f"ATTACK EXPLANATION\n"
-        f"{attack_explanation}\n\n"
-        f"SEVERITY: {severity.upper()}\n"
-        f"{severity_note}\n\n"
-        f"RECOMMENDED ACTIONS\n"
-        f"{actions}"
-    )
-
+    result = response.json()
+    return result["response"]
 
 if __name__ == "__main__":
     sample_alert = {
