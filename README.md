@@ -1,3 +1,9 @@
+##  Live AI SOC Dashboard
+
+This project simulates a real Security Operations Center (SOC) system using AI.
+
+It detects cyber threats, maps them to MITRE ATT&CK, and generates human-readable reports for analysts and business teams.
+
 # AI Cybersecurity SOC Agent
 
 An AI-powered Security Operations Center (SOC) system that detects, analyzes, and reports cybersecurity threats using LLMs.
